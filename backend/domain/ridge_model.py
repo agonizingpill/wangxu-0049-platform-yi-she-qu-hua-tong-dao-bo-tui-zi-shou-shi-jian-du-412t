@@ -6,13 +6,39 @@ from sklearn.preprocessing import StandardScaler
 from domain.gesture_history import FIELDS
 
 
-def predict(form,rows):
-    x=np.array([[row[key] for key in FIELDS] for row in rows])
-    y=np.array([[row["gain_db"],row["delay_ms"]] for row in rows])
-    pre=StandardScaler().fit(x)
-    features=pre.transform(x)
-    model=Ridge(alpha=.65).fit(features,y)
-    gain,delay=model.predict(pre.transform([[form[key] for key in FIELDS]]))[0]
-    metrics={"rows":len(rows),"rmse":np.sqrt(np.mean((model.predict(features)-y)**2,axis=0)).tolist(),
-             "coefficients":model.coef_.tolist()}
-    return float(gain),max(0.,float(delay)),metrics
+def design(rows):
+    x = np.array([[row[key] for key in FIELDS] for row in rows], dtype=float)
+    y = np.array([[row["gain_db"], row["delay_ms"]] for row in rows], dtype=float)
+    return x, y
+
+
+def fit_model(rows):
+    x, y = design(rows)
+    scaler = StandardScaler().fit(x)
+    model = Ridge(alpha=.65).fit(scaler.transform(x), y)
+    rmse = np.sqrt(np.mean((model.predict(scaler.transform(x)) - y) ** 2, axis=0)).tolist()
+    return {
+        "scaler": scaler,
+        "model": model,
+        "metrics": {
+            "rows": len(rows),
+            "rmse": rmse,
+            "coefficients": model.coef_.tolist(),
+        },
+    }
+
+
+def predict_many(fitted, forms):
+    scaler, model = fitted["scaler"], fitted["model"]
+    matrix = np.array([[form[key] for key in FIELDS] for form in forms], dtype=float)
+    raw = model.predict(scaler.transform(matrix))
+    return [
+        (float(gain), max(0.0, float(delay)))
+        for gain, delay in raw
+    ]
+
+
+def predict(form, rows):
+    fitted = fit_model(rows)
+    gain, delay = predict_many(fitted, [dict(form)])[0]
+    return gain, delay, fitted["metrics"]

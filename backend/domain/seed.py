@@ -15,3 +15,15 @@ def seed(conn):
         rows.append((f"EXPERT-{i:03}",travel,ms,holds,approach,gain,delay))
     with conn.cursor() as cursor:
         cursor.executemany("INSERT INTO known_gestures VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",rows)
+    # Independent field measurements: deliberately noisier and never read by the
+    # Ridge fit, so their residuals price genuine out-of-sample over-limit risk.
+    field=Random(77049)
+    holdouts=[]
+    for i in range(10):
+        travel,ms,holds,approach=field.uniform(.05,.9),field.randint(150,1400),field.randrange(0,5),field.uniform(-1,1)
+        gain=-5+16*travel+1.6*approach+.2*holds+field.uniform(-.7,.7)
+        delay=30+.23*ms+30*holds+15*travel+field.uniform(-12,12)
+        holdouts.append((f"HOLD-{i:03}",travel,ms,holds,approach,gain,delay))
+    with conn.cursor() as cursor:
+        cursor.executemany("INSERT INTO measured_pairs(code,travel,gesture_ms,holds,approach,gain_db,delay_ms) "
+                           "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",holdouts)
